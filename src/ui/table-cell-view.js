@@ -103,6 +103,7 @@ export function createTableCellView(cell) {
 
   refresh()
 
+  controls.addEventListener('click', e => e.stopPropagation())
   wrapper.appendChild(controls)
   wrapper.appendChild(outputContainer)
 

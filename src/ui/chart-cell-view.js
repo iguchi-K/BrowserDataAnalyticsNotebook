@@ -151,6 +151,7 @@ export function createChartCellView(cell) {
   row2.append(xLabel, xSelect, yLabel, yCheckContainer)
 
   controls.append(row1, row2)
+  controls.addEventListener('click', e => e.stopPropagation())
   wrapper.appendChild(controls)
   wrapper.appendChild(canvasWrapper)
 
