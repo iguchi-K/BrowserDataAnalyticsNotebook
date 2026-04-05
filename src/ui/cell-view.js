@@ -4,14 +4,14 @@ import { createTextCellView } from './text-cell-view.js'
 import { createJSCellView } from './js-cell-view.js'
 import { createTableCellView } from './table-cell-view.js'
 import { createChartCellView } from './chart-cell-view.js'
-import { createMLCellView } from './ml-cell-view.js'
+import { createTFCellView } from './tf-cell-view.js'
 
 const CELL_TYPE_LABELS = {
   text: 'Text',
   javascript: 'JS',
   table: 'Table',
   chart: 'Chart',
-  ml: 'ML',
+  tf: 'TF',
 }
 
 export function createCellView(cell) {
@@ -54,8 +54,8 @@ export function createCellView(cell) {
   } else if (cell.type === 'chart') {
     const view = createChartCellView(cell)
     body = view.wrapper
-  } else if (cell.type === 'ml') {
-    const view = createMLCellView(cell)
+  } else if (cell.type === 'tf') {
+    const view = createTFCellView(cell)
     body = view.wrapper
   }
 

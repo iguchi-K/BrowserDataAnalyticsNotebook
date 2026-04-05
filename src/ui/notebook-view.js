@@ -23,7 +23,7 @@ export function createNotebookView() {
     { type: 'javascript', label: '+ JS',    title: 'Add JavaScript cell' },
     { type: 'table',      label: '+ Table', title: 'Add Table cell' },
     { type: 'chart',      label: '+ Chart', title: 'Add Chart cell' },
-    { type: 'ml',         label: '+ ML',    title: 'Add Machine Learning cell' },
+    { type: 'tf',         label: '+ TF',    title: 'Add TensorFlow.js cell' },
   ]
 
   CELL_TYPES.forEach(({ type, label, title: btnTitle }) => {

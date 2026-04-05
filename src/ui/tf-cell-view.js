@@ -1,25 +1,29 @@
 import { store } from '../store.js'
 import { updateCellContent } from '../cells/cell-registry.js'
-import { runClassification, runRegression, runTimeSeries, predictRegression, predictClassification } from '../cells/ml-runner.js'
+import {
+  runTFRegression, runTFClassification, runTFTimeSeries,
+  predictTFRegression, predictTFClassification,
+} from '../cells/tf-runner.js'
 import { renderTable, renderChartCell } from '../cells/output-renderer.js'
 import Papa from 'papaparse'
 
 const TASKS = [
-  { value: 'regression',      label: '回帰（数値予測）' },
-  { value: 'classification',  label: '分類（カテゴリ予測）' },
-  { value: 'timeseries',      label: '時系列予測' },
+  { value: 'regression',     label: '回帰（数値予測）' },
+  { value: 'classification', label: '分類（カテゴリ予測）' },
+  { value: 'timeseries',     label: '時系列予測（LSTM）' },
 ]
 
-export function createMLCellView(cell) {
+export function createTFCellView(cell) {
   const wrapper = document.createElement('div')
-  wrapper.className = 'cell cell-ml'
+  wrapper.className = 'cell cell-ml cell-tf'
   wrapper.dataset.cellId = cell.id
 
   if (typeof cell.content !== 'object' || cell.content === null) {
     cell.content = {
       datasetId: null, task: 'regression',
       featureCols: [], targetCol: null,
-      timeseriesCol: null, forecastSteps: 5, iterations: 2000,
+      timeseriesCol: null, forecastSteps: 5,
+      epochs: 100, learningRate: 0.001, windowSize: 5,
     }
   }
   const config = cell.content
@@ -29,7 +33,7 @@ export function createMLCellView(cell) {
   controls.className = 'cell-controls ml-controls'
   controls.addEventListener('click', e => e.stopPropagation())
 
-  // Row 1: dataset + task
+  // Row 1: dataset + task + hyperparams + train
   const row1 = document.createElement('div')
   row1.className = 'ml-controls-row'
 
@@ -43,28 +47,38 @@ export function createMLCellView(cell) {
   })
   taskSelect.value = config.task || 'regression'
 
-  const iterLabel = document.createElement('label')
-  iterLabel.className = 'ml-label'
-  iterLabel.textContent = 'Iterations'
-  const iterInput = document.createElement('input')
-  iterInput.type = 'number'
-  iterInput.className = 'ml-number-input'
-  iterInput.min = 100
-  iterInput.max = 50000
-  iterInput.step = 100
-  iterInput.value = config.iterations || 2000
+  const epochLabel = document.createElement('label')
+  epochLabel.className = 'ml-label'
+  epochLabel.textContent = 'Epochs'
+  const epochInput = document.createElement('input')
+  epochInput.type = 'number'
+  epochInput.className = 'ml-number-input'
+  epochInput.min = 1
+  epochInput.max = 5000
+  epochInput.step = 10
+  epochInput.value = config.epochs ?? 100
+
+  const lrLabel = document.createElement('label')
+  lrLabel.className = 'ml-label'
+  lrLabel.textContent = 'Learning Rate'
+  const lrInput = document.createElement('input')
+  lrInput.type = 'number'
+  lrInput.className = 'ml-number-input ml-lr-input'
+  lrInput.min = 0.00001
+  lrInput.max = 1
+  lrInput.step = 0.0001
+  lrInput.value = config.learningRate ?? 0.001
 
   const trainBtn = document.createElement('button')
   trainBtn.className = 'btn-run'
   trainBtn.textContent = '▶ Train'
 
-  row1.append(dsSelect, taskSelect, iterLabel, iterInput, trainBtn)
+  row1.append(dsSelect, taskSelect, epochLabel, epochInput, lrLabel, lrInput, trainBtn)
 
-  // Row 2: column selectors (changes based on task)
+  // Row 2: column selectors
   const row2 = document.createElement('div')
   row2.className = 'ml-controls-row'
 
-  // Feature checkboxes container
   const featureSection = document.createElement('div')
   featureSection.className = 'ml-col-section'
   const featureLabel = document.createElement('span')
@@ -74,7 +88,6 @@ export function createMLCellView(cell) {
   featureChecks.className = 'ml-col-checks'
   featureSection.append(featureLabel, featureChecks)
 
-  // Target select
   const targetSection = document.createElement('div')
   targetSection.className = 'ml-col-section'
   const targetLabel = document.createElement('span')
@@ -83,7 +96,6 @@ export function createMLCellView(cell) {
   const targetSelect = createSelect('列を選択')
   targetSection.append(targetLabel, targetSelect)
 
-  // Timeseries: single column + forecast steps
   const tsSection = document.createElement('div')
   tsSection.className = 'ml-col-section'
   const tsLabel = document.createElement('span')
@@ -99,7 +111,16 @@ export function createMLCellView(cell) {
   stepsInput.min = 1
   stepsInput.max = 50
   stepsInput.value = config.forecastSteps || 5
-  tsSection.append(tsLabel, tsColSelect, stepsLabel, stepsInput)
+  const winLabel = document.createElement('span')
+  winLabel.className = 'ml-label'
+  winLabel.textContent = 'Window'
+  const winInput = document.createElement('input')
+  winInput.type = 'number'
+  winInput.className = 'ml-number-input'
+  winInput.min = 2
+  winInput.max = 50
+  winInput.value = config.windowSize ?? 5
+  tsSection.append(tsLabel, tsColSelect, stepsLabel, stepsInput, winLabel, winInput)
 
   row2.append(featureSection, targetSection, tsSection)
 
@@ -144,11 +165,9 @@ export function createMLCellView(cell) {
 
     const task = taskSelect.value
     const numericCols = ds.columns.filter(col => isNumericColumn(ds.data, col))
-    // For classification, all columns can be target; features must be numeric
     const targetCols = task === 'classification' ? ds.columns : numericCols
 
     numericCols.forEach(col => {
-      // Feature checkboxes (numeric only)
       const lbl = document.createElement('label')
       lbl.className = 'ml-col-label'
       const cb = document.createElement('input')
@@ -159,7 +178,6 @@ export function createMLCellView(cell) {
       lbl.append(' ' + col)
       featureChecks.appendChild(lbl)
 
-      // Time series select (numeric only)
       const tsOpt = document.createElement('option')
       tsOpt.value = col
       tsOpt.textContent = col
@@ -202,11 +220,13 @@ export function createMLCellView(cell) {
 
     const task = taskSelect.value
     config.task = task
-    config.iterations = Math.max(100, Number(iterInput.value) || 2000)
+    config.epochs = Math.max(1, Number(epochInput.value) || 100)
+    config.learningRate = Math.max(0.00001, Number(lrInput.value) || 0.001)
     config.featureCols = [...featureChecks.querySelectorAll('input:checked')].map(c => c.value)
     config.targetCol = targetSelect.value || null
     config.timeseriesCol = tsColSelect.value || null
     config.forecastSteps = Math.max(1, Number(stepsInput.value) || 5)
+    config.windowSize = Math.max(2, Number(winInput.value) || 5)
     updateCellContent(cell.id, { ...config })
 
     if (task !== 'timeseries' && (!config.featureCols.length || !config.targetCol)) {
@@ -216,24 +236,44 @@ export function createMLCellView(cell) {
       return showError(outputEl, '時系列列を選択してください')
     }
 
-    outputEl.innerHTML = '<div class="running-indicator">Training…</div>'
+    // Progress UI
+    outputEl.innerHTML = ''
+    const progressWrap = document.createElement('div')
+    progressWrap.className = 'tf-progress-wrap'
+    const progressText = document.createElement('div')
+    progressText.className = 'tf-progress-text'
+    progressText.textContent = 'Initializing…'
+    const progressBar = document.createElement('div')
+    progressBar.className = 'tf-progress-bar'
+    const progressFill = document.createElement('div')
+    progressFill.className = 'tf-progress-fill'
+    progressBar.appendChild(progressFill)
+    progressWrap.append(progressText, progressBar)
+    outputEl.appendChild(progressWrap)
     trainBtn.disabled = true
 
-    // Run in next tick so UI updates first
     await new Promise(r => setTimeout(r, 20))
+
+    function onProgress({ epoch, epochs, loss, acc }) {
+      const pct = Math.round((epoch / epochs) * 100)
+      progressFill.style.width = pct + '%'
+      let txt = `Epoch ${epoch} / ${epochs}  |  Loss: ${loss?.toFixed(6)}`
+      if (acc != null) txt += `  |  Acc: ${(acc * 100).toFixed(1)}%`
+      progressText.textContent = txt
+    }
 
     try {
       let result
       if (task === 'regression') {
-        result = runRegression(ds.data, config.featureCols, config.targetCol, config.iterations)
+        result = await runTFRegression(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, onProgress)
       } else if (task === 'classification') {
-        result = runClassification(ds.data, config.featureCols, config.targetCol, config.iterations)
+        result = await runTFClassification(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, onProgress)
       } else {
-        result = runTimeSeries(ds.data, config.timeseriesCol, config.forecastSteps, config.iterations)
+        result = await runTFTimeSeries(ds.data, config.timeseriesCol, config.forecastSteps, config.epochs, config.learningRate, config.windowSize, onProgress)
       }
-      renderMLResult(outputEl, result, cell.id)
+      renderTFResult(outputEl, result, cell.id)
       if (result.task === 'regression' || result.task === 'classification') {
-        renderInferenceSection(outputEl, result)
+        renderTFInferenceSection(outputEl, result)
       }
     } catch (err) {
       showError(outputEl, err.message)
@@ -250,7 +290,7 @@ export function createMLCellView(cell) {
 
 // ── Result rendering ───────────────────────────────────────────────────────
 
-function renderMLResult(container, result, cellId) {
+function renderTFResult(container, result, cellId) {
   container.innerHTML = ''
 
   // Metrics
@@ -258,8 +298,8 @@ function renderMLResult(container, result, cellId) {
   metricsEl.className = 'ml-metrics'
   const m = result.metrics
   const metricItems = [
-    { label: 'Iterations', value: m.iterations },
-    { label: 'Training Error', value: m.error?.toFixed(6) },
+    { label: 'Epochs', value: m.epochs },
+    { label: 'Final Loss', value: m.finalLoss },
     result.task === 'regression'     ? { label: 'RMSE', value: m.rmse } : null,
     result.task === 'regression'     ? { label: 'MAE',  value: m.mae  } : null,
     result.task === 'classification' ? { label: 'Accuracy', value: `${m.accuracy}%` } : null,
@@ -273,8 +313,22 @@ function renderMLResult(container, result, cellId) {
   })
   container.appendChild(metricsEl)
 
+  // Loss curve
+  if (result.lossHistory?.length > 1) {
+    const lossData = result.lossHistory.map((v, i) => ({ epoch: i + 1, loss: Math.round(v * 1e6) / 1e6 }))
+    const canvas = document.createElement('canvas')
+    canvas.className = 'tf-loss-canvas'
+    container.appendChild(canvas)
+    renderChartCell(canvas, {
+      data: lossData,
+      chartType: 'line',
+      xCol: 'epoch',
+      yCols: ['loss'],
+      title: '学習Loss曲線',
+    }, cellId + '-loss')
+  }
+
   if (result.task === 'regression') {
-    // actual vs predicted table (first 50 rows)
     const tableData = result.predictions.slice(0, 50).map(p => ({
       actual: p.actual,
       predicted: p.predicted,
@@ -282,7 +336,6 @@ function renderMLResult(container, result, cellId) {
     }))
     container.appendChild(renderTable(tableData))
 
-    // actual vs predicted on same chart
     const chartData = result.predictions.slice(0, 50).map((p, i) => ({
       index: i + 1,
       actual: p.actual,
@@ -300,10 +353,8 @@ function renderMLResult(container, result, cellId) {
   }
 
   if (result.task === 'classification') {
-    const tableData = result.predictions.slice(0, 50)
-    container.appendChild(renderTable(tableData))
+    container.appendChild(renderTable(result.predictions.slice(0, 50)))
 
-    // Accuracy bar per class
     const classAccData = result.classes.map(cls => {
       const clsRows = result.predictions.filter(p => p.actual === cls)
       const correct = clsRows.filter(p => p.correct).length
@@ -337,7 +388,7 @@ function renderMLResult(container, result, cellId) {
 
 // ── Inference section ────────────────────────────────────────────────────
 
-function renderInferenceSection(container, trainedResult) {
+function renderTFInferenceSection(container, trainedResult) {
   const section = document.createElement('div')
   section.className = 'ml-inference-section'
 
@@ -345,7 +396,6 @@ function renderInferenceSection(container, trainedResult) {
   header.className = 'ml-inference-header'
   header.textContent = '推論'
 
-  // ── Dataset select ─────────────────────────────────────────────────────
   const dsRow = document.createElement('div')
   dsRow.className = 'ml-inference-controls'
 
@@ -363,13 +413,10 @@ function renderInferenceSection(container, trainedResult) {
   }
   refreshDsOptions()
   store.on('change', refreshDsOptions)
-
   dsRow.appendChild(dsSelect)
-  // ── Column mapping ─────────────────────────────────────────────────────
+
   const mappingArea = document.createElement('div')
   mappingArea.className = 'ml-mapping-area'
-
-  // colSelects: { trainCol -> <select> }
   const colSelects = {}
 
   function buildMapping() {
@@ -404,20 +451,17 @@ function renderInferenceSection(container, trainedResult) {
         opt.textContent = col
         sel.appendChild(opt)
       })
-      // Pre-select same name if exists
       if (ds.columns.includes(trainCol)) sel.value = trainCol
       colSelects[trainCol] = sel
 
       row.append(fromLabel, arrow, sel)
       grid.appendChild(row)
     })
-
     mappingArea.appendChild(grid)
   }
 
   dsSelect.addEventListener('change', buildMapping)
 
-  // ── Run button ─────────────────────────────────────────────────────────
   const runRow = document.createElement('div')
   runRow.className = 'ml-inference-controls'
   const runBtn = document.createElement('button')
@@ -432,14 +476,12 @@ function renderInferenceSection(container, trainedResult) {
     const ds = store.state.datasets[dsSelect.value]
     if (!ds) return showError(resultArea, 'データセットを選択してください')
 
-    // Build column-remapped data
     const mapping = {}
     for (const [trainCol, sel] of Object.entries(colSelects)) {
       if (!sel.value) return showError(resultArea, `特徴量 "${trainCol}" の列を選択してください`)
       mapping[trainCol] = sel.value
     }
 
-    // Remap rows: rename inference columns to match training column names
     const remapped = ds.data.map(r => {
       const row = { ...r }
       for (const [trainCol, inferCol] of Object.entries(mapping)) {
@@ -451,11 +493,10 @@ function renderInferenceSection(container, trainedResult) {
     let rows
     try {
       if (trainedResult.task === 'regression') {
-        rows = predictRegression(trainedResult.net, trainedResult.normStats, trainedResult.featureCols, trainedResult.targetCol, remapped)
+        rows = predictTFRegression(trainedResult.model, trainedResult.normStats, trainedResult.featureCols, trainedResult.targetCol, remapped)
       } else {
-        rows = predictClassification(trainedResult.net, trainedResult.normStats, trainedResult.featureCols, trainedResult.targetCol, remapped)
+        rows = predictTFClassification(trainedResult.model, trainedResult.normStats, trainedResult.featureCols, trainedResult.targetCol, trainedResult.classes, remapped)
       }
-      // Restore original column names, keep only predicted_ added column
       rows = rows.map((r, i) => {
         const out = { ...ds.data[i] }
         const predKey = Object.keys(r).find(k => k.startsWith('predicted_'))
@@ -495,12 +536,10 @@ function showError(container, msg) {
   container.innerHTML = `<div class="output-error"><span class="error-label">Error</span><pre>${msg}</pre></div>`
 }
 
-/** Returns true if 80%+ of non-null values in the column are numeric */
 function isNumericColumn(data, col) {
   const values = data.map(r => r[col]).filter(v => v != null && v !== '')
   if (!values.length) return false
-  const numericCount = values.filter(v => !isNaN(Number(v))).length
-  return numericCount / values.length >= 0.8
+  return values.filter(v => !isNaN(Number(v))).length / values.length >= 0.8
 }
 
 function createSelect(placeholder) {

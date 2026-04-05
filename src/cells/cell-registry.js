@@ -6,7 +6,7 @@ export function createCell(type, content = '') {
     javascript: { content: '// Write JavaScript here\n// Access datasets via: datasets\n// Use utils.preview(data) etc.\nreturn datasets' },
     table: { content: { datasetId: null, searchQuery: '', sortCol: null, sortDir: 'asc', filterQuery: '' } },
     chart: { content: { datasetId: null, chartType: 'bar', xCol: null, yCols: [], title: '' } },
-    ml: { content: { datasetId: null, task: 'regression', featureCols: [], targetCol: null, timeseriesCol: null, forecastSteps: 5, iterations: 2000 } },
+    tf: { content: { datasetId: null, task: 'regression', featureCols: [], targetCol: null, timeseriesCol: null, forecastSteps: 5, epochs: 100, learningRate: 0.001, windowSize: 5 } },
   }
   const id = crypto.randomUUID()
   const cell = {

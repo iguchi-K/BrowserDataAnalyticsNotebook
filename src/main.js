@@ -97,8 +97,8 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
     }
   })
 
-  // --- Cell 5: ML cell ---
-  addCell('ml')
+  // --- Cell 5: TF cell ---
+  addCell('tf')
   store.update(s => {
     s.cells[4].content = {
       datasetId: null,
@@ -107,7 +107,9 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
       targetCol: null,
       timeseriesCol: null,
       forecastSteps: 5,
-      iterations: 2000,
+      epochs: 100,
+      learningRate: 0.001,
+      windowSize: 5,
     }
   })
 }
