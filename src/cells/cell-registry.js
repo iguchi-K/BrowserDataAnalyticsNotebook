@@ -2,11 +2,11 @@ import { store } from '../store.js'
 
 export function createCell(type, content = '') {
   const defaults = {
-    text: { content: '## New Text Cell\n\nMarkdown content here.' },
+    text: { content: '## 新しいテキストセル\n\nここにメモや説明を書いてください。' },
     javascript: { content: '// Write JavaScript here\n// Access datasets via: datasets\n// Use utils.preview(data) etc.\nreturn datasets' },
     table: { content: { datasetId: null, searchQuery: '', sortCol: null, sortDir: 'asc', filterQuery: '' } },
     chart: { content: { datasetId: null, chartType: 'bar', xCol: null, yCols: [], title: '' } },
-    ml: { content: { datasetId: null, task: 'regression', featureCols: [], targetCol: null, timeseriesCol: null, forecastSteps: 5, iterations: 2000 } },
+    tf: { content: { datasetId: null, task: 'regression', algorithm: 'dnn', featureCols: [], targetCol: null, timeseriesCol: null, forecastSteps: 5, epochs: 100, learningRate: 0.001, windowSize: 5, numClusters: 3, maxIter: 100, anomalyThreshold: 2 } },
   }
   const id = crypto.randomUUID()
   const cell = {

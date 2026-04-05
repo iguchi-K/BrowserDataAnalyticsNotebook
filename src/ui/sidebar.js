@@ -7,11 +7,11 @@ export function createSidebar() {
 
   const header = document.createElement('div')
   header.className = 'sidebar-header'
-  header.innerHTML = '<span class="sidebar-title">Datasets</span>'
+  header.innerHTML = '<span class="sidebar-title">データセット</span>'
 
   const uploadBtn = document.createElement('button')
   uploadBtn.className = 'btn-upload'
-  uploadBtn.title = 'Load CSV'
+  uploadBtn.title = 'CSVを読み込む'
   uploadBtn.textContent = '+ CSV'
   uploadBtn.addEventListener('click', () => fileInput.click())
 
@@ -37,7 +37,7 @@ export function createSidebar() {
     list.innerHTML = ''
     const datasets = Object.values(store.state.datasets)
     if (!datasets.length) {
-      list.innerHTML = '<div class="dataset-empty">No datasets loaded</div>'
+      list.innerHTML = '<div class="dataset-empty">データセットがありません</div>'
       return
     }
     datasets.forEach(ds => {
@@ -47,7 +47,7 @@ export function createSidebar() {
       const nameEl = document.createElement('span')
       nameEl.className = 'dataset-name'
       nameEl.textContent = ds.name
-      nameEl.title = 'Double-click to rename'
+      nameEl.title = 'ダブルクリックで名前を変更'
       nameEl.addEventListener('dblclick', () => {
         const input = document.createElement('input')
         input.className = 'dataset-rename-input'
@@ -72,7 +72,7 @@ export function createSidebar() {
 
       const deleteBtn = document.createElement('button')
       deleteBtn.className = 'dataset-delete-btn'
-      deleteBtn.title = 'Remove dataset'
+      deleteBtn.title = 'データセットを削除'
       deleteBtn.textContent = '×'
       deleteBtn.addEventListener('click', () => removeDataset(ds.name))
 

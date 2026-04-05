@@ -4,14 +4,14 @@ import { createTextCellView } from './text-cell-view.js'
 import { createJSCellView } from './js-cell-view.js'
 import { createTableCellView } from './table-cell-view.js'
 import { createChartCellView } from './chart-cell-view.js'
-import { createMLCellView } from './ml-cell-view.js'
+import { createTFCellView } from './tf-cell-view.js'
 
 const CELL_TYPE_LABELS = {
   text: 'Text',
   javascript: 'JS',
   table: 'Table',
   chart: 'Chart',
-  ml: 'ML',
+  tf: 'ML',
 }
 
 export function createCellView(cell) {
@@ -54,16 +54,16 @@ export function createCellView(cell) {
   } else if (cell.type === 'chart') {
     const view = createChartCellView(cell)
     body = view.wrapper
-  } else if (cell.type === 'ml') {
-    const view = createMLCellView(cell)
+  } else if (cell.type === 'tf') {
+    const view = createTFCellView(cell)
     body = view.wrapper
   }
 
   if (runCell) {
     const runBtn = document.createElement('button')
     runBtn.className = 'btn-run'
-    runBtn.title = 'Run (Shift+Enter)'
-    runBtn.textContent = '▶ Run'
+    runBtn.title = '実行（Shift+Enter）'
+    runBtn.textContent = '▶ 実行'
     runBtn.addEventListener('click', runCell)
     actions.appendChild(runBtn)
   }
@@ -79,8 +79,8 @@ export function createCellView(cell) {
     if (body) body.style.display = collapsed ? 'none' : ''
   })
 
-  const deleteBtn = createActionBtn('✕', 'Delete cell', () => {
-    if (confirm('Delete this cell?')) removeCell(cell.id)
+  const deleteBtn = createActionBtn('✕', 'セルを削除', () => {
+    if (confirm('このセルを削除しますか？')) removeCell(cell.id)
   })
   deleteBtn.className += ' btn-delete'
 

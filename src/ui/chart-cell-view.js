@@ -1,5 +1,5 @@
 import { store } from '../store.js'
-import { renderChartCell } from '../cells/output-renderer.js'
+import { renderChartCell, destroyChart } from '../cells/output-renderer.js'
 import { updateCellContent } from '../cells/cell-registry.js'
 
 export function createChartCellView(cell) {
@@ -16,8 +16,8 @@ export function createChartCellView(cell) {
   const controls = document.createElement('div')
   controls.className = 'cell-controls chart-controls'
 
-  const dsSelect = createSelect('Dataset')
-  const chartTypeSelect = createSelect('Chart Type')
+  const dsSelect = createSelect('データセット')
+  const chartTypeSelect = createSelect('グラフ種別')
   ;['bar', 'line', 'pie'].forEach(t => {
     const opt = document.createElement('option')
     opt.value = t
@@ -26,23 +26,30 @@ export function createChartCellView(cell) {
   })
   chartTypeSelect.value = config.chartType || 'bar'
 
-  const xSelect = createSelect('X Axis')
+  const xSelect = createSelect('X 軸')
   const yCheckContainer = document.createElement('div')
   yCheckContainer.className = 'y-col-checks'
 
+  const xLabel = document.createElement('label')
+  xLabel.className = 'control-label'
+  xLabel.textContent = 'X 軸'
+  const yLabel = document.createElement('label')
+  yLabel.className = 'control-label'
+  yLabel.textContent = 'Y 軸'
+
   const titleInput = document.createElement('input')
   titleInput.type = 'text'
-  titleInput.placeholder = 'Chart title (optional)'
+  titleInput.placeholder = 'グラフタイトル（任意）'
   titleInput.className = 'control-title-input'
   titleInput.value = config.title || ''
 
   const renderBtn = document.createElement('button')
   renderBtn.className = 'btn-run'
-  renderBtn.textContent = '▶ Render'
+  renderBtn.textContent = '▶ 描画'
 
   function populateDsSelect() {
     const currentDsId = dsSelect.value
-    dsSelect.innerHTML = '<option value="">-- Dataset --</option>'
+    dsSelect.innerHTML = '<option value="">-- データセット --</option>'
     Object.values(store.state.datasets).forEach(ds => {
       const opt = document.createElement('option')
       opt.value = ds.name
@@ -54,11 +61,20 @@ export function createChartCellView(cell) {
     populateColumns()
   }
 
+  function isPie() {
+    return chartTypeSelect.value === 'pie'
+  }
+
   function populateColumns() {
-    xSelect.innerHTML = '<option value="">-- X Col --</option>'
+    const pie = isPie()
+    xSelect.innerHTML = `<option value="">-- ${pie ? 'ラベル列' : 'X 軸'} --</option>`
     yCheckContainer.innerHTML = ''
+    xLabel.textContent = pie ? 'ラベル列' : 'X 軸'
+    yLabel.textContent = pie ? '値列' : 'Y 軸'
+
     const ds = store.state.datasets[config.datasetId]
     if (!ds) return
+
     ds.columns.forEach(col => {
       const opt = document.createElement('option')
       opt.value = col
@@ -67,11 +83,13 @@ export function createChartCellView(cell) {
 
       const label = document.createElement('label')
       label.className = 'y-col-label'
-      const cb = document.createElement('input')
-      cb.type = 'checkbox'
-      cb.value = col
-      cb.checked = config.yCols?.includes(col)
-      label.appendChild(cb)
+      const input = document.createElement('input')
+      // Pie: radio（1つだけ）、それ以外: checkbox（複数可）
+      input.type = pie ? 'radio' : 'checkbox'
+      input.name = pie ? `pie-y-${cell.id}` : undefined
+      input.value = col
+      input.checked = pie ? config.yCols?.[0] === col : config.yCols?.includes(col)
+      label.appendChild(input)
       label.append(' ' + col)
       yCheckContainer.appendChild(label)
     })
@@ -101,6 +119,8 @@ export function createChartCellView(cell) {
 
   chartTypeSelect.addEventListener('change', () => {
     config.chartType = chartTypeSelect.value
+    config.yCols = []
+    populateColumns()
   })
 
   titleInput.addEventListener('input', () => {
@@ -111,7 +131,7 @@ export function createChartCellView(cell) {
   canvasWrapper.className = 'chart-canvas-wrapper'
 
   renderBtn.addEventListener('click', () => {
-    const checked = [...yCheckContainer.querySelectorAll('input[type=checkbox]:checked')]
+    const checked = [...yCheckContainer.querySelectorAll('input:checked')]
     config.yCols = checked.map(cb => cb.value)
     config.xCol = xSelect.value || null
     config.chartType = chartTypeSelect.value
@@ -121,10 +141,11 @@ export function createChartCellView(cell) {
   })
 
   function drawChart() {
+    destroyChart(cell.id)
     canvasWrapper.innerHTML = ''
     const ds = config.datasetId ? store.state.datasets[config.datasetId] : null
     if (!ds || !config.xCol || !config.yCols.length) {
-      canvasWrapper.innerHTML = '<div class="output-empty">Configure chart settings and click Render</div>'
+      canvasWrapper.innerHTML = '<div class="output-empty">設定を選択して「▶ 描画」を押してください</div>'
       return
     }
     const canvas = document.createElement('canvas')
@@ -137,13 +158,6 @@ export function createChartCellView(cell) {
   // Layout
   const row1 = document.createElement('div')
   row1.className = 'chart-controls-row'
-
-  const xLabel = document.createElement('label')
-  xLabel.className = 'control-label'
-  xLabel.textContent = 'X Axis'
-  const yLabel = document.createElement('label')
-  yLabel.className = 'control-label'
-  yLabel.textContent = 'Y Axes'
 
   row1.append(dsSelect, chartTypeSelect, titleInput, renderBtn)
   const row2 = document.createElement('div')
@@ -163,7 +177,7 @@ function createSelect(placeholder) {
   sel.className = 'control-select'
   const opt = document.createElement('option')
   opt.value = ''
-  opt.textContent = `-- ${placeholder} --`
+  opt.textContent = `-- ${placeholder} --`  // placeholder は呼び出し元で日本語を渡す
   sel.appendChild(opt)
   return sel
 }

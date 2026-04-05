@@ -184,34 +184,58 @@ export function renderTable(data, opts = {}) {
   if (total > limit) {
     const note = document.createElement('div')
     note.className = 'table-truncate-note'
-    note.textContent = `Showing ${limit} of ${total} rows`
+    note.textContent = `${total} 行中 ${limit} 行を表示`
     wrapper.appendChild(note)
   }
 
   return wrapper
 }
 
-export function renderChartCell(canvas, config, cellId) {
+export function destroyChart(cellId) {
   if (cellId && chartInstances.has(cellId)) {
     chartInstances.get(cellId).destroy()
     chartInstances.delete(cellId)
   }
+}
+
+export function renderChartCell(canvas, config, cellId) {
+  destroyChart(cellId)
   const { data, chartType, xCol, yCols, title } = config
   if (!data || !data.length || !xCol || !yCols.length) return null
 
-  const labels = data.map(r => r[xCol])
-  const palette = generateColors(Math.max(yCols.length, 10), 1)
-  const paletteAlpha = generateColors(Math.max(yCols.length, 10), 0.7)
-  const datasets = yCols.map((col, i) => ({
-    label: col,
-    data: data.map(r => r[col]),
-    backgroundColor: paletteAlpha[i % paletteAlpha.length],
-    borderColor: palette[i % palette.length],
-    borderWidth: 2,
-    pointRadius: chartType === 'line' ? 2 : undefined,
-    fill: false,
-    tension: chartType === 'line' ? 0.3 : undefined,
-  }))
+  // Pie: aggregate by xCol
+  let plotData = data
+  if (chartType === 'pie') {
+    const agg = {}
+    data.forEach(r => {
+      const key = String(r[xCol] ?? '(空)')
+      agg[key] = (agg[key] ?? 0) + Number(r[yCols[0]] ?? 0)
+    })
+    plotData = Object.entries(agg).map(([k, v]) => ({ [xCol]: k, [yCols[0]]: v }))
+  }
+
+  const labels = plotData.map(r => r[xCol])
+  const palette = generateColors(Math.max(yCols.length, plotData.length, 10), 1)
+  const paletteAlpha = generateColors(Math.max(yCols.length, plotData.length, 10), 0.7)
+
+  const datasets = chartType === 'pie'
+    ? [{
+        label: yCols[0],
+        data: plotData.map(r => r[yCols[0]]),
+        backgroundColor: paletteAlpha.slice(0, plotData.length),
+        borderColor: palette.slice(0, plotData.length),
+        borderWidth: 1,
+      }]
+    : yCols.map((col, i) => ({
+        label: col,
+        data: plotData.map(r => r[col]),
+        backgroundColor: paletteAlpha[i % paletteAlpha.length],
+        borderColor: palette[i % palette.length],
+        borderWidth: 2,
+        pointRadius: chartType === 'line' ? 2 : undefined,
+        fill: false,
+        tension: chartType === 'line' ? 0.3 : undefined,
+      }))
 
   const instance = new Chart(canvas, {
     type: chartType,
@@ -231,10 +255,48 @@ export function renderChartCell(canvas, config, cellId) {
   return instance
 }
 
+export function renderScatterChart(canvas, data, xCol, yCol, groupCol, title, cellId) {
+  if (cellId && chartInstances.has(cellId)) {
+    chartInstances.get(cellId).destroy()
+    chartInstances.delete(cellId)
+  }
+  const groups = [...new Set(data.map(r => r[groupCol]))]
+  const palette = generateColors(groups.length, 0.75)
+  const paletteBorder = generateColors(groups.length, 1)
+
+  const datasets = groups.map((g, i) => ({
+    label: String(g),
+    data: data.filter(r => r[groupCol] === g).map(r => ({ x: r[xCol], y: r[yCol] })),
+    backgroundColor: palette[i % palette.length],
+    borderColor: paletteBorder[i % paletteBorder.length],
+    pointRadius: 5,
+    pointHoverRadius: 7,
+  }))
+
+  const instance = new Chart(canvas, {
+    type: 'scatter',
+    data: { datasets },
+    options: {
+      responsive: true,
+      plugins: {
+        title: { display: !!title, text: title },
+        legend: { display: true },
+      },
+      scales: {
+        x: { title: { display: true, text: xCol } },
+        y: { title: { display: true, text: yCol } },
+      },
+    },
+  })
+  if (cellId) chartInstances.set(cellId, instance)
+  canvas.insertAdjacentElement('afterend', makePngDownloadBtn(canvas, title))
+  return instance
+}
+
 function makePngDownloadBtn(canvas, title) {
   const btn = document.createElement('button')
   btn.className = 'btn-download btn-png-download'
-  btn.textContent = '🖼 PNG保存'
+  btn.textContent = '🖼 PNG で保存'
   btn.addEventListener('click', () => {
     const url = canvas.toDataURL('image/png')
     const a = document.createElement('a')
