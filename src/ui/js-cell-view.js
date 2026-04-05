@@ -60,7 +60,7 @@ export function createJSCellView(cell) {
       const c = s.cells.find(x => x.id === cell.id)
       if (c) c.running = true
     })
-    outputContainer.innerHTML = '<div class="running-indicator">Running…</div>'
+    outputContainer.innerHTML = '<div class="running-indicator">実行中…</div>'
     await executeJSCell(cell.id, editorView.state.doc.toString())
   }
 

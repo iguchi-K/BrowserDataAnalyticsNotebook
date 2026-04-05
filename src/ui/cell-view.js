@@ -11,7 +11,7 @@ const CELL_TYPE_LABELS = {
   javascript: 'JS',
   table: 'Table',
   chart: 'Chart',
-  tf: 'TF',
+  tf: 'ML',
 }
 
 export function createCellView(cell) {
@@ -62,8 +62,8 @@ export function createCellView(cell) {
   if (runCell) {
     const runBtn = document.createElement('button')
     runBtn.className = 'btn-run'
-    runBtn.title = 'Run (Shift+Enter)'
-    runBtn.textContent = '▶ Run'
+    runBtn.title = '実行（Shift+Enter）'
+    runBtn.textContent = '▶ 実行'
     runBtn.addEventListener('click', runCell)
     actions.appendChild(runBtn)
   }
@@ -79,8 +79,8 @@ export function createCellView(cell) {
     if (body) body.style.display = collapsed ? 'none' : ''
   })
 
-  const deleteBtn = createActionBtn('✕', 'Delete cell', () => {
-    if (confirm('Delete this cell?')) removeCell(cell.id)
+  const deleteBtn = createActionBtn('✕', 'セルを削除', () => {
+    if (confirm('このセルを削除しますか？')) removeCell(cell.id)
   })
   deleteBtn.className += ' btn-delete'
 

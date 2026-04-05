@@ -48,36 +48,18 @@ if (!store.state.cells.length) {
 - \`user_activity\` — ページ別のWebアクセスログ（15行）
 
 **操作方法:**
-- **JS セル**: \`Shift+Enter\` で実行 / \`datasets.データセット名\` でアクセス
 - **Text セル**: ダブルクリックで編集、\`Shift+Enter\` でプレビューに戻る
 - **Table セル**: データセットを選んでソート・検索
 - **Chart セル**: 軸を選んで ▶ Render でグラフ描画
+- **TF セル**: タスクとアルゴリズムを選んで ▶ Train
 - 上部の **💾 Save / 📂 Load** でノートブックをJSON保存・復元
 `
   })
 
-  // --- Cell 2: JS analysis cell ---
-  addCell('javascript')
-  store.update(s => {
-    s.cells[1].content = `// 売上サマリーを集計して表示
-const sales = datasets.monthly_sales
-
-// 製品ごとの合計売上
-const byProduct = utils.groupBy(sales, 'product')
-const summary = Object.entries(byProduct).map(([product, rows]) => ({
-  product,
-  total_sales: rows.reduce((a, r) => a + r.sales, 0),
-  total_revenue: rows.reduce((a, r) => a + r.revenue, 0),
-  profit: rows.reduce((a, r) => a + (r.revenue - r.cost), 0),
-}))
-
-return utils.sortBy(summary, 'total_revenue', 'desc')`
-  })
-
-  // --- Cell 3: Table cell ---
+  // --- Cell 2: Table cell ---
   addCell('table')
   store.update(s => {
-    s.cells[2].content = {
+    s.cells[1].content = {
       datasetId: null,
       searchQuery: '',
       sortCol: null,
@@ -85,10 +67,10 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
     }
   })
 
-  // --- Cell 4: Chart cell ---
+  // --- Cell 3: Chart cell ---
   addCell('chart')
   store.update(s => {
-    s.cells[3].content = {
+    s.cells[2].content = {
       datasetId: null,
       chartType: 'bar',
       xCol: null,
@@ -97,12 +79,13 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
     }
   })
 
-  // --- Cell 5: TF cell ---
+  // --- Cell 4: TF cell ---
   addCell('tf')
   store.update(s => {
-    s.cells[4].content = {
+    s.cells[3].content = {
       datasetId: null,
       task: 'regression',
+      algorithm: 'dnn',
       featureCols: [],
       targetCol: null,
       timeseriesCol: null,
@@ -110,6 +93,9 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
       epochs: 100,
       learningRate: 0.001,
       windowSize: 5,
+      numClusters: 3,
+      maxIter: 100,
+      anomalyThreshold: 2,
     }
   })
 }

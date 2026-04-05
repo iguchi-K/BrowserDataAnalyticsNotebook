@@ -19,11 +19,11 @@ export function createNotebookView() {
   addBtns.className = 'add-cell-btns'
 
   const CELL_TYPES = [
-    { type: 'text',       label: '+ Text',  title: 'Add Text (Markdown) cell' },
-    { type: 'javascript', label: '+ JS',    title: 'Add JavaScript cell' },
-    { type: 'table',      label: '+ Table', title: 'Add Table cell' },
-    { type: 'chart',      label: '+ Chart', title: 'Add Chart cell' },
-    { type: 'tf',         label: '+ TF',    title: 'Add TensorFlow.js cell' },
+    { type: 'text',       label: '+ テキスト', title: 'テキスト（Markdown）セルを追加' },
+    { type: 'javascript', label: '+ JS',     title: 'JavaScriptセルを追加' },
+    { type: 'table',      label: '+ テーブル', title: 'テーブルセルを追加' },
+    { type: 'chart',      label: '+ グラフ',  title: 'グラフセルを追加' },
+    { type: 'tf',         label: '+ ML',     title: '機械学習セルを追加' },
   ]
 
   CELL_TYPES.forEach(({ type, label, title: btnTitle }) => {
@@ -40,20 +40,20 @@ export function createNotebookView() {
 
   const runAllBtn = document.createElement('button')
   runAllBtn.className = 'btn-run-all'
-  runAllBtn.textContent = '▶▶ Run All JS'
-  runAllBtn.title = 'Run all JavaScript cells top to bottom'
+  runAllBtn.textContent = '▶▶ JS 全実行'
+  runAllBtn.title = 'すべてのJSセルを上から順に実行'
   runAllBtn.addEventListener('click', runAllCells)
 
   const saveBtn = document.createElement('button')
   saveBtn.className = 'btn-save'
-  saveBtn.textContent = '💾 Save'
-  saveBtn.title = 'Save notebook as JSON'
+  saveBtn.textContent = '💾 保存'
+  saveBtn.title = 'ノートブックをJSONとして保存'
   saveBtn.addEventListener('click', saveNotebook)
 
   const loadBtn = document.createElement('button')
   loadBtn.className = 'btn-load'
-  loadBtn.textContent = '📂 Load'
-  loadBtn.title = 'Load notebook from JSON'
+  loadBtn.textContent = '📂 読込'
+  loadBtn.title = 'JSONからノートブックを読み込む'
   loadBtn.addEventListener('click', () => loadFileInput.click())
 
   const loadFileInput = document.createElement('input')
@@ -108,7 +108,7 @@ export function createNotebookView() {
       if (!cellsArea.querySelector('.empty-state')) {
         const empty = document.createElement('div')
         empty.className = 'empty-state'
-        empty.innerHTML = '<p>No cells yet. Add a cell to get started.</p>'
+        empty.innerHTML = '<p>セルがありません。上のボタンからセルを追加してください。</p>'
         cellsArea.appendChild(empty)
       }
     } else {

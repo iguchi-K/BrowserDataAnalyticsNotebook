@@ -22,13 +22,13 @@ export function createTableCellView(cell) {
   dsSelect.className = 'control-select'
   const searchInput = document.createElement('input')
   searchInput.type = 'text'
-  searchInput.placeholder = 'Search…'
+  searchInput.placeholder = '検索…'
   searchInput.className = 'control-search'
   searchInput.value = config.searchQuery || ''
 
   function populateDsSelect() {
     const current = dsSelect.value
-    dsSelect.innerHTML = '<option value="">-- Select dataset --</option>'
+    dsSelect.innerHTML = '<option value="">-- データセットを選択 --</option>'
     Object.values(store.state.datasets).forEach(ds => {
       const opt = document.createElement('option')
       opt.value = ds.name
@@ -70,17 +70,17 @@ export function createTableCellView(cell) {
   function refresh() {
     outputContainer.innerHTML = ''
     if (!config.datasetId) {
-      outputContainer.innerHTML = '<div class="output-empty">Select a dataset to display</div>'
+      outputContainer.innerHTML = '<div class="output-empty">データセットを選択してください</div>'
       return
     }
     const ds = store.state.datasets[config.datasetId]
     if (!ds) {
-      outputContainer.innerHTML = '<div class="output-empty">Dataset not found</div>'
+      outputContainer.innerHTML = '<div class="output-empty">データセットが見つかりません</div>'
       return
     }
     const info = document.createElement('div')
     info.className = 'table-info'
-    info.textContent = `${ds.rowCount} rows × ${ds.columns.length} cols`
+    info.textContent = `${ds.rowCount} 行 × ${ds.columns.length} 列`
     outputContainer.appendChild(info)
 
     const tableEl = renderTable(ds.data, {
