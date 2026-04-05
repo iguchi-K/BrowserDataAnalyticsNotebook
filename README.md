@@ -1,6 +1,7 @@
 # BrowserDataAnalytics
 
 ブラウザだけで動く、JSベースの軽量データ分析Notebook。サーバ不要・ローカル完結。
+※このプロジェクトはPoCのため、依存関係は固定されています。
 
 ---
 
@@ -17,7 +18,7 @@
 ## セットアップ
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev       # 開発サーバ起動 → http://localhost:3000
 pnpm build     # dist/ に本番ビルド
 ```
