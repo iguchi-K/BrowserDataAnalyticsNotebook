@@ -3,6 +3,7 @@ import { createSidebar } from './ui/sidebar.js'
 import { createNotebookView } from './ui/notebook-view.js'
 import { addCell } from './cells/cell-registry.js'
 import { store } from './store.js'
+import { SAMPLE_DATASETS } from './sample-data.js'
 
 const app = document.getElementById('app')
 
@@ -20,38 +21,84 @@ layout.appendChild(sidebar)
 layout.appendChild(main)
 app.appendChild(layout)
 
-// Add a welcome text cell and a JS sample cell by default
+// Initialize with sample data and demo cells
 if (!store.state.cells.length) {
+  // Load sample datasets into store
+  SAMPLE_DATASETS.forEach(ds => {
+    const id = crypto.randomUUID()
+    store.update(s => {
+      s.datasets[id] = {
+        id,
+        name: ds.name,
+        data: ds.data,
+        columns: Object.keys(ds.data[0]),
+        rowCount: ds.data.length,
+        fileName: `${ds.name}.csv`,
+      }
+    })
+  })
+
+  // --- Cell 1: Welcome text ---
   addCell('text')
   store.update(s => {
     s.cells[0].content = `# Welcome to BrowserDataAnalytics 📊
 
-A lightweight, browser-only data analysis notebook.
+ブラウザだけで動く軽量データ分析Notebook。サンプルデータをすぐに試せます。
 
-**Getting started:**
-1. Load a CSV file from the **Datasets** panel on the left
-2. Add a **JS cell** to analyze data using \`datasets\` and \`utils\`
-3. Add a **Table** or **Chart** cell to visualize your data
-4. Save your notebook as JSON to pick up later
+**サンプルデータ（左パネルに読み込み済み）**
+- \`monthly_sales\` — 製品別・月別の売上データ（24行）
+- \`user_activity\` — ページ別のWebアクセスログ（15行）
 
-**Keyboard shortcuts:**
-- \`Shift+Enter\` — Run JS cell
-- Double-click — Edit Text cell
+**操作方法:**
+- **JS セル**: \`Shift+Enter\` で実行 / \`datasets.データセット名\` でアクセス
+- **Text セル**: ダブルクリックで編集、\`Shift+Enter\` でプレビューに戻る
+- **Table セル**: データセットを選んでソート・検索
+- **Chart セル**: 軸を選んで ▶ Render でグラフ描画
+- 上部の **💾 Save / 📂 Load** でノートブックをJSON保存・復元
 `
   })
 
+  // --- Cell 2: JS analysis cell ---
   addCell('javascript')
   store.update(s => {
-    s.cells[1].content = `// Example: explore loaded datasets
-// datasets is an object: { datasetName: rowArray[] }
-console.log('Available datasets:', Object.keys(datasets))
+    s.cells[1].content = `// 売上サマリーを集計して表示
+const sales = datasets.monthly_sales
 
-// Preview first dataset
-const [name, data] = Object.entries(datasets)[0] ?? []
-if (data) {
-  console.log(\`\${name}: \${data.length} rows\`)
-  return utils.preview(data, 10)
-}
-return 'Load a CSV file from the sidebar first!'`
+// 製品ごとの合計売上
+const byProduct = utils.groupBy(sales, 'product')
+const summary = Object.entries(byProduct).map(([product, rows]) => ({
+  product,
+  total_sales: rows.reduce((a, r) => a + r.sales, 0),
+  total_revenue: rows.reduce((a, r) => a + r.revenue, 0),
+  profit: rows.reduce((a, r) => a + (r.revenue - r.cost), 0),
+}))
+
+return utils.sortBy(summary, 'total_revenue', 'desc')`
+  })
+
+  // --- Cell 3: Table cell ---
+  const salesDsId = Object.keys(store.state.datasets).find(
+    id => store.state.datasets[id].name === 'monthly_sales'
+  )
+  addCell('table')
+  store.update(s => {
+    s.cells[2].content = {
+      datasetId: salesDsId,
+      searchQuery: '',
+      sortCol: 'revenue',
+      sortDir: 'desc',
+    }
+  })
+
+  // --- Cell 4: Chart cell ---
+  addCell('chart')
+  store.update(s => {
+    s.cells[3].content = {
+      datasetId: salesDsId,
+      chartType: 'bar',
+      xCol: 'month',
+      yCols: ['revenue'],
+      title: '月別売上推移（Laptop）',
+    }
   })
 }

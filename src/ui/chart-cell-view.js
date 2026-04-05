@@ -79,7 +79,14 @@ export function createChartCellView(cell) {
   }
 
   populateDsSelect()
-  store.on('change', populateDsSelect)
+  store.on('change', () => {
+    // Re-sync if cell.content was replaced externally (e.g. initial setup in main.js)
+    if (cell.content !== config) {
+      Object.assign(config, cell.content)
+      cell.content = config
+    }
+    populateDsSelect()
+  })
 
   dsSelect.addEventListener('change', () => {
     config.datasetId = dsSelect.value || null
