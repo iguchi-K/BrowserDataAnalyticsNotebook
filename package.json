@@ -1,5 +1,5 @@
 {
-  "name": "browser-data-analytics",
+  "name": "browser-data-analytics-notebook",
   "version": "0.1.0",
   "description": "Lightweight browser-based JS data analysis notebook",
   "type": "module",

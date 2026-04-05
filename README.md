@@ -1,4 +1,4 @@
-# BrowserDataAnalytics
+# BrowserDataAnalyticsNotebook
 
 ブラウザだけで動く、JSベースの軽量データ分析Notebook。サーバ不要・ローカル完結。
 

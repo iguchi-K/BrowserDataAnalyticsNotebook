@@ -39,7 +39,7 @@ if (!store.state.cells.length) {
   // --- Cell 1: Welcome text ---
   addCell('text')
   store.update(s => {
-    s.cells[0].content = `# Welcome to BrowserDataAnalytics 📊
+    s.cells[0].content = `# Welcome to BrowserDataAnalyticsNotebook 📊
 
 ブラウザだけで動く軽量データ分析Notebook。サンプルデータをすぐに試せます。
 

@@ -13,7 +13,7 @@ export function createNotebookView() {
 
   const title = document.createElement('h1')
   title.className = 'notebook-title'
-  title.textContent = '📊 BrowserDataAnalytics'
+  title.textContent = '📊 BrowserDataAnalyticsNotebook'
 
   const addBtns = document.createElement('div')
   addBtns.className = 'add-cell-btns'
