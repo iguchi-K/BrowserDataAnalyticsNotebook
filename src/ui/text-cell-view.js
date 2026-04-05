@@ -1,4 +1,5 @@
 import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
 import { markdown } from '@codemirror/lang-markdown'
@@ -16,7 +17,7 @@ export function createTextCellView(cell, onRun) {
   // Preview area
   const preview = document.createElement('div')
   preview.className = 'markdown-preview'
-  preview.innerHTML = marked.parse(cell.content || '')
+  preview.innerHTML = DOMPurify.sanitize(marked.parse(cell.content || ''))
 
   // Editor container
   const editorContainer = document.createElement('div')
@@ -62,7 +63,7 @@ export function createTextCellView(cell, onRun) {
     isEditing = false
     editorContainer.classList.add('hidden')
     preview.classList.remove('hidden')
-    preview.innerHTML = marked.parse(cell.content || '')
+    preview.innerHTML = DOMPurify.sanitize(marked.parse(cell.content || ''))
   }
 
   preview.addEventListener('dblclick', startEdit)

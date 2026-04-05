@@ -25,10 +25,8 @@ app.appendChild(layout)
 if (!store.state.cells.length) {
   // Load sample datasets into store
   SAMPLE_DATASETS.forEach(ds => {
-    const id = crypto.randomUUID()
     store.update(s => {
-      s.datasets[id] = {
-        id,
+      s.datasets[ds.name] = {
         name: ds.name,
         data: ds.data,
         columns: Object.keys(ds.data[0]),
@@ -77,16 +75,13 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
   })
 
   // --- Cell 3: Table cell ---
-  const salesDsId = Object.keys(store.state.datasets).find(
-    id => store.state.datasets[id].name === 'monthly_sales'
-  )
   addCell('table')
   store.update(s => {
     s.cells[2].content = {
-      datasetId: salesDsId,
+      datasetId: null,
       searchQuery: '',
-      sortCol: 'revenue',
-      sortDir: 'desc',
+      sortCol: null,
+      sortDir: 'asc',
     }
   })
 
@@ -94,11 +89,25 @@ return utils.sortBy(summary, 'total_revenue', 'desc')`
   addCell('chart')
   store.update(s => {
     s.cells[3].content = {
-      datasetId: salesDsId,
+      datasetId: null,
       chartType: 'bar',
-      xCol: 'month',
-      yCols: ['revenue'],
-      title: '月別売上推移（Laptop）',
+      xCol: null,
+      yCols: [],
+      title: '',
+    }
+  })
+
+  // --- Cell 5: ML cell ---
+  addCell('ml')
+  store.update(s => {
+    s.cells[4].content = {
+      datasetId: null,
+      task: 'regression',
+      featureCols: [],
+      targetCol: null,
+      timeseriesCol: null,
+      forecastSteps: 5,
+      iterations: 2000,
     }
   })
 }

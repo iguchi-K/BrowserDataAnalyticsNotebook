@@ -1,11 +1,13 @@
 import { store } from '../store.js'
 import { utils } from '../utils/analysis.js'
 import { setCellOutput } from './cell-registry.js'
+import * as brain from 'brain.js'
 
 /**
  * Execute a JS cell. Injects:
  *   - datasets: { [name]: data[] }
  *   - utils: analysis utilities
+ *   - brain: brain.js library
  *   - console: captured console (logs collected)
  */
 export async function executeJSCell(cellId, code) {
@@ -23,10 +25,10 @@ export async function executeJSCell(cellId, code) {
   try {
     // Wrap in async function to support top-level await
     const fn = new Function(
-      'datasets', 'utils', 'console',
+      'datasets', 'utils', 'brain', 'console',
       `"use strict";\nreturn (async () => {\n${code}\n})()`
     )
-    const result = await fn(datasets, utils, capturedConsole)
+    const result = await fn(datasets, utils, brain, capturedConsole)
     setCellOutput(cellId, { type: 'value', value: result, logs })
   } catch (err) {
     setCellOutput(cellId, { type: 'error', logs }, {

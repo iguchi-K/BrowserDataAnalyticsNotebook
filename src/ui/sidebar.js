@@ -57,7 +57,7 @@ export function createSidebar() {
         input.select()
         function commit() {
           const newName = input.value.trim() || ds.name
-          renameDataset(ds.id, newName)
+          renameDataset(ds.name, newName)
         }
         input.addEventListener('blur', commit)
         input.addEventListener('keydown', e => {
@@ -74,7 +74,7 @@ export function createSidebar() {
       deleteBtn.className = 'dataset-delete-btn'
       deleteBtn.title = 'Remove dataset'
       deleteBtn.textContent = '×'
-      deleteBtn.addEventListener('click', () => removeDataset(ds.id))
+      deleteBtn.addEventListener('click', () => removeDataset(ds.name))
 
       item.appendChild(nameEl)
       item.appendChild(meta)

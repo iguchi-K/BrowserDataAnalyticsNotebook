@@ -19,10 +19,11 @@ export function createNotebookView() {
   addBtns.className = 'add-cell-btns'
 
   const CELL_TYPES = [
-    { type: 'text', label: '+ Text', title: 'Add Text (Markdown) cell' },
-    { type: 'javascript', label: '+ JS', title: 'Add JavaScript cell' },
-    { type: 'table', label: '+ Table', title: 'Add Table cell' },
-    { type: 'chart', label: '+ Chart', title: 'Add Chart cell' },
+    { type: 'text',       label: '+ Text',  title: 'Add Text (Markdown) cell' },
+    { type: 'javascript', label: '+ JS',    title: 'Add JavaScript cell' },
+    { type: 'table',      label: '+ Table', title: 'Add Table cell' },
+    { type: 'chart',      label: '+ Chart', title: 'Add Chart cell' },
+    { type: 'ml',         label: '+ ML',    title: 'Add Machine Learning cell' },
   ]
 
   CELL_TYPES.forEach(({ type, label, title: btnTitle }) => {
@@ -133,8 +134,9 @@ async function runAllCells() {
 
 function saveNotebook() {
   const data = {
-    version: 1,
+    version: 2,
     cells: store.state.cells,
+    datasets: store.state.datasets,
     savedAt: new Date().toISOString(),
   }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -153,6 +155,11 @@ function loadNotebook(file) {
       const data = JSON.parse(e.target.result)
       if (!data.cells) throw new Error('Invalid notebook format')
       store.update(s => {
+        // Datasets are keyed by name — merge saved datasets into current store.
+        // Existing datasets with the same name are overwritten by the saved version.
+        if (data.datasets && typeof data.datasets === 'object') {
+          Object.assign(s.datasets, data.datasets)
+        }
         s.cells = data.cells
         s.activeCell = null
       })

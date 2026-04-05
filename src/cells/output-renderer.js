@@ -40,6 +40,7 @@ export function renderOutput(container, output, error) {
     container.appendChild(canvas)
     const instance = buildChart(canvas, value)
     if (cellId) chartInstances.set(cellId, instance)
+    container.appendChild(makePngDownloadBtn(canvas, value.options?.title))
     return
   }
 
@@ -199,13 +200,17 @@ export function renderChartCell(canvas, config, cellId) {
   if (!data || !data.length || !xCol || !yCols.length) return null
 
   const labels = data.map(r => r[xCol])
+  const palette = generateColors(Math.max(yCols.length, 10), 1)
+  const paletteAlpha = generateColors(Math.max(yCols.length, 10), 0.7)
   const datasets = yCols.map((col, i) => ({
     label: col,
     data: data.map(r => r[col]),
-    backgroundColor: generateColors(data.length, 0.7)[i % 20] ?? generateColors(1, 0.7)[0],
-    borderColor: generateColors(data.length, 1)[i % 20] ?? generateColors(1, 1)[0],
-    borderWidth: 1,
+    backgroundColor: paletteAlpha[i % paletteAlpha.length],
+    borderColor: palette[i % palette.length],
+    borderWidth: 2,
+    pointRadius: chartType === 'line' ? 2 : undefined,
     fill: false,
+    tension: chartType === 'line' ? 0.3 : undefined,
   }))
 
   const instance = new Chart(canvas, {
@@ -221,7 +226,23 @@ export function renderChartCell(canvas, config, cellId) {
   })
 
   if (cellId) chartInstances.set(cellId, instance)
+  // Insert PNG download button right after the canvas
+  canvas.insertAdjacentElement('afterend', makePngDownloadBtn(canvas, title))
   return instance
+}
+
+function makePngDownloadBtn(canvas, title) {
+  const btn = document.createElement('button')
+  btn.className = 'btn-download btn-png-download'
+  btn.textContent = '🖼 PNG保存'
+  btn.addEventListener('click', () => {
+    const url = canvas.toDataURL('image/png')
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${title || 'chart'}.png`
+    a.click()
+  })
+  return btn
 }
 
 function renderPrimitiveArray(arr) {

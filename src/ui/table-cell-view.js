@@ -31,7 +31,7 @@ export function createTableCellView(cell) {
     dsSelect.innerHTML = '<option value="">-- Select dataset --</option>'
     Object.values(store.state.datasets).forEach(ds => {
       const opt = document.createElement('option')
-      opt.value = ds.id
+      opt.value = ds.name
       opt.textContent = ds.name
       dsSelect.appendChild(opt)
     })
