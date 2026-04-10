@@ -2,9 +2,9 @@ import { store } from '../store.js'
 import { updateCellContent } from '../cells/cell-registry.js'
 import {
   runTFRegression, runTFClassification, runTFTimeSeries,
-  runTFClustering, runTFAnomalyDetection,
+  runTFClustering, runDBSCAN, runTFAnomalyDetection,
   predictTFRegression, predictTFClassification,
-  predictTFTimeSeries, predictTFClustering, predictTFAnomalyDetection,
+  predictTFTimeSeries, predictTFClustering, predictTFAnomalyDetection, predictDBSCAN,
 } from '../cells/tf-runner.js'
 import { renderTable, renderChartCell, renderScatterChart } from '../cells/output-renderer.js'
 import Papa from 'papaparse'
@@ -21,15 +21,28 @@ const TASK_ALGORITHMS = {
   regression:     [
     { value: 'dnn',           label: 'Dense Neural Network' },
     { value: 'linear',        label: '線形回帰' },
+    { value: 'ridge',         label: 'Ridge回帰 (L2)' },
+    { value: 'lasso',         label: 'Lasso回帰 (L1)' },
+    { value: 'random_forest', label: 'ランダムフォレスト' },
+    { value: 'knn',           label: 'K-最近傍 (K-NN)' },
     { value: 'decision_tree', label: '決定木' },
   ],
   classification: [
     { value: 'softmax_nn',    label: 'Softmax Neural Network' },
     { value: 'logistic',      label: 'ロジスティック回帰' },
+    { value: 'random_forest', label: 'ランダムフォレスト' },
+    { value: 'knn',           label: 'K-最近傍 (K-NN)' },
     { value: 'decision_tree', label: '決定木' },
   ],
-  timeseries:     [{ value: 'lstm',        label: 'LSTM' }],
-  clustering:     [{ value: 'kmeans',      label: 'K-Means' }],
+  timeseries:     [
+    { value: 'lstm',   label: 'LSTM' },
+    { value: 'gru',    label: 'GRU' },
+    { value: 'conv1d', label: 'Conv1D' },
+  ],
+  clustering:     [
+    { value: 'kmeans', label: 'K-Means' },
+    { value: 'dbscan', label: 'DBSCAN' },
+  ],
   anomaly:        [{ value: 'autoencoder', label: 'Autoencoder' }],
 }
 
@@ -46,6 +59,7 @@ export function createTFCellView(cell) {
       epochs: 100, learningRate: 0.001,
       numClusters: 3, maxIter: 100,
       anomalyThreshold: 2,
+      knnK: 5, dbscanEps: 0.3, dbscanMinPts: 5,
     }
   }
   const config = cell.content
@@ -103,11 +117,41 @@ export function createTFCellView(cell) {
   maxIterInput.min = 10; maxIterInput.max = 1000; maxIterInput.step = 10
   maxIterInput.value = config.maxIter ?? 100
 
+  // K (K-NN)
+  const knnKLabel = document.createElement('label')
+  knnKLabel.className = 'ml-label'
+  knnKLabel.textContent = 'K近傍数'
+  const knnKInput = document.createElement('input')
+  knnKInput.type = 'number'
+  knnKInput.className = 'ml-number-input'
+  knnKInput.min = 1; knnKInput.max = 100; knnKInput.step = 1
+  knnKInput.value = config.knnK ?? 5
+
+  // DBSCAN ε
+  const dbscanEpsLabel = document.createElement('label')
+  dbscanEpsLabel.className = 'ml-label'
+  dbscanEpsLabel.textContent = 'ε半径'
+  const dbscanEpsInput = document.createElement('input')
+  dbscanEpsInput.type = 'number'
+  dbscanEpsInput.className = 'ml-number-input'
+  dbscanEpsInput.min = 0.01; dbscanEpsInput.max = 5; dbscanEpsInput.step = 0.05
+  dbscanEpsInput.value = config.dbscanEps ?? 0.3
+
+  // DBSCAN MinPts
+  const dbscanMinPtsLabel = document.createElement('label')
+  dbscanMinPtsLabel.className = 'ml-label'
+  dbscanMinPtsLabel.textContent = 'MinPts'
+  const dbscanMinPtsInput = document.createElement('input')
+  dbscanMinPtsInput.type = 'number'
+  dbscanMinPtsInput.className = 'ml-number-input'
+  dbscanMinPtsInput.min = 2; dbscanMinPtsInput.max = 50; dbscanMinPtsInput.step = 1
+  dbscanMinPtsInput.value = config.dbscanMinPts ?? 5
+
   const trainBtn = document.createElement('button')
   trainBtn.className = 'btn-run'
   trainBtn.textContent = '▶ Train'
 
-  row1.append(dsSelect, taskSelect, algoSelect, epochLabel, epochInput, lrLabel, lrInput, maxIterLabel, maxIterInput, trainBtn)
+  row1.append(dsSelect, taskSelect, algoSelect, epochLabel, epochInput, lrLabel, lrInput, maxIterLabel, maxIterInput, knnKLabel, knnKInput, dbscanEpsLabel, dbscanEpsInput, dbscanMinPtsLabel, dbscanMinPtsInput, trainBtn)
 
   // ── Row 2: column selectors ───────────────────────────────────────────────
   const row2 = document.createElement('div')
@@ -211,17 +255,30 @@ export function createTFCellView(cell) {
   }
 
   function updateHyperparamUI() {
-    const task = taskSelect.value
     const algo = algoSelect.value
-    const isCluster = task === 'clustering'
-    const isTree = algo === 'decision_tree'
-    const hideNN = isCluster || isTree
-    epochLabel.style.display = hideNN ? 'none' : ''
-    epochInput.style.display = hideNN ? 'none' : ''
-    lrLabel.style.display    = hideNN ? 'none' : ''
-    lrInput.style.display    = hideNN ? 'none' : ''
-    maxIterLabel.style.display = isCluster ? '' : 'none'
-    maxIterInput.style.display = isCluster ? '' : 'none'
+    const isTree    = algo === 'decision_tree'
+    const isForest  = algo === 'random_forest'
+    const isKNN     = algo === 'knn'
+    const isKMeans  = algo === 'kmeans'
+    const isDBSCAN  = algo === 'dbscan'
+
+    epochLabel.textContent = isForest ? 'N Trees' : 'Epochs'
+
+    const showEpoch = !isTree && !isKNN && !isKMeans && !isDBSCAN
+    const showLR    = showEpoch && !isForest
+
+    epochLabel.style.display        = showEpoch ? '' : 'none'
+    epochInput.style.display        = showEpoch ? '' : 'none'
+    lrLabel.style.display           = showLR    ? '' : 'none'
+    lrInput.style.display           = showLR    ? '' : 'none'
+    maxIterLabel.style.display      = isKMeans  ? '' : 'none'
+    maxIterInput.style.display      = isKMeans  ? '' : 'none'
+    knnKLabel.style.display         = isKNN     ? '' : 'none'
+    knnKInput.style.display         = isKNN     ? '' : 'none'
+    dbscanEpsLabel.style.display    = isDBSCAN  ? '' : 'none'
+    dbscanEpsInput.style.display    = isDBSCAN  ? '' : 'none'
+    dbscanMinPtsLabel.style.display = isDBSCAN  ? '' : 'none'
+    dbscanMinPtsInput.style.display = isDBSCAN  ? '' : 'none'
   }
 
   function updateTaskUI() {
@@ -336,6 +393,9 @@ export function createTFCellView(cell) {
     config.numClusters = Math.max(2, Number(kInput.value) || 3)
     config.maxIter = Math.max(10, Number(maxIterInput.value) || 100)
     config.anomalyThreshold = Math.max(0.5, Number(sigmaInput.value) || 2)
+    config.knnK = Math.max(1, Number(knnKInput.value) || 5)
+    config.dbscanEps = Math.max(0.01, Number(dbscanEpsInput.value) || 0.3)
+    config.dbscanMinPts = Math.max(2, Number(dbscanMinPtsInput.value) || 5)
     updateCellContent(cell.id, { ...config })
 
     if (task === 'timeseries' && !config.timeseriesCol) return showError(outputEl, '時系列列を選択してください')
@@ -380,13 +440,17 @@ export function createTFCellView(cell) {
     try {
       let result
       if (task === 'regression') {
-        result = await runTFRegression(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, config.algorithm, onProgress)
+        result = await runTFRegression(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, config.algorithm, config.knnK, onProgress)
       } else if (task === 'classification') {
-        result = await runTFClassification(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, config.algorithm, onProgress)
+        result = await runTFClassification(ds.data, config.featureCols, config.targetCol, config.epochs, config.learningRate, config.algorithm, config.knnK, onProgress)
       } else if (task === 'timeseries') {
-        result = await runTFTimeSeries(ds.data, config.timeseriesCol, config.forecastSteps, config.epochs, config.learningRate, config.windowSize, onProgress)
+        result = await runTFTimeSeries(ds.data, config.timeseriesCol, config.forecastSteps, config.epochs, config.learningRate, config.windowSize, config.algorithm, onProgress)
       } else if (task === 'clustering') {
-        result = await runTFClustering(ds.data, config.featureCols, config.numClusters, config.maxIter, onProgress)
+        if (config.algorithm === 'dbscan') {
+          result = await runDBSCAN(ds.data, config.featureCols, config.dbscanEps, config.dbscanMinPts)
+        } else {
+          result = await runTFClustering(ds.data, config.featureCols, config.numClusters, config.maxIter, onProgress)
+        }
       } else if (task === 'anomaly') {
         result = await runTFAnomalyDetection(ds.data, config.featureCols, config.epochs, config.learningRate, config.anomalyThreshold, onProgress)
       }
@@ -426,7 +490,11 @@ function renderTFResult(container, result, cellId) {
     m.rmse       ? { label: 'RMSE',       value: m.rmse } : null,
     m.mae        ? { label: 'MAE',        value: m.mae  } : null,
     m.accuracy   != null ? { label: 'Accuracy', value: `${m.accuracy}%` } : null,
-    m.inertia    != null ? { label: 'Inertia',  value: m.inertia } : null,
+    m.nTrees     != null ? { label: 'N Trees',    value: m.nTrees } : null,
+    m.k          != null ? { label: 'K',          value: m.k } : null,
+    m.inertia    != null ? { label: 'Inertia',    value: m.inertia } : null,
+    m.clusterCount != null ? { label: 'クラスタ数', value: m.clusterCount } : null,
+    m.noiseCount   != null ? { label: 'ノイズ点数', value: m.noiseCount } : null,
     m.threshold  != null ? { label: '異常閾値', value: m.threshold } : null,
     m.anomalyCount != null ? { label: '異常件数', value: m.anomalyCount } : null,
     m.normalCount  != null ? { label: '正常件数', value: m.normalCount } : null,
@@ -647,7 +715,9 @@ function renderTFInferenceSection(container, trainedResult) {
       } else if (task === 'timeseries') {
         rows = predictTFTimeSeries(trainedResult, remapped)
       } else if (task === 'clustering') {
-        const preds = predictTFClustering(trainedResult, remapped)
+        const preds = trainedResult._dbscan
+          ? predictDBSCAN(trainedResult, remapped)
+          : predictTFClustering(trainedResult, remapped)
         rows = preds.map((r, i) => ({ ...ds.data[i], predicted_cluster: r.predicted_cluster }))
       } else if (task === 'anomaly') {
         const preds = predictTFAnomalyDetection(trainedResult, remapped)
