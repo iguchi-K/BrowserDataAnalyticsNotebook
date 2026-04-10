@@ -6,7 +6,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { defaultKeymap, historyKeymap } from '@codemirror/commands'
 import { updateCellContent } from '../cells/cell-registry.js'
 
-export function createTextCellView(cell, onRun) {
+export function createTextCellView(cell) {
   const wrapper = document.createElement('div')
   wrapper.className = 'cell cell-text'
   wrapper.dataset.cellId = cell.id
@@ -19,7 +19,7 @@ export function createTextCellView(cell, onRun) {
   preview.className = 'markdown-preview'
   preview.innerHTML = DOMPurify.sanitize(marked.parse(cell.content || ''))
 
-  // Editor container
+  // Editor container — hidden by default
   const editorContainer = document.createElement('div')
   editorContainer.className = 'cm-editor-container hidden'
 
@@ -30,6 +30,12 @@ export function createTextCellView(cell, onRun) {
     editorContainer.classList.remove('hidden')
 
     if (!editorView) {
+      // Force a synchronous reflow so the container has correct dimensions
+      // before CodeMirror initialises — without this, CodeMirror measures
+      // 0×0 px (the container just transitioned from display:none) and
+      // renders nothing, making the cell appear "closed".
+      void editorContainer.offsetHeight
+
       editorView = new EditorView({
         state: EditorState.create({
           doc: cell.content || '',
@@ -40,7 +46,7 @@ export function createTextCellView(cell, onRun) {
             keymap.of([
               ...defaultKeymap,
               ...historyKeymap,
-              { key: 'Escape', run() { stopEdit(); return true } },
+              { key: 'Escape',     run() { stopEdit(); return true } },
               { key: 'Shift-Enter', run() { stopEdit(); return true } },
             ]),
             EditorView.updateListener.of(update => {
@@ -72,7 +78,7 @@ export function createTextCellView(cell, onRun) {
   editBtn.className = 'cell-action-btn'
   editBtn.title = 'Edit'
   editBtn.textContent = '✏️'
-  editBtn.addEventListener('click', () => isEditing ? stopEdit() : startEdit())
+  editBtn.addEventListener('click', e => { e.stopPropagation(); isEditing ? stopEdit() : startEdit() })
 
   wrapper.appendChild(editorContainer)
   wrapper.appendChild(preview)

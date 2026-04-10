@@ -4,6 +4,7 @@ import {
   runTFRegression, runTFClassification, runTFTimeSeries,
   runTFClustering, runTFAnomalyDetection,
   predictTFRegression, predictTFClassification,
+  predictTFTimeSeries, predictTFClustering, predictTFAnomalyDetection,
 } from '../cells/tf-runner.js'
 import { renderTable, renderChartCell, renderScatterChart } from '../cells/output-renderer.js'
 import Papa from 'papaparse'
@@ -390,9 +391,7 @@ export function createTFCellView(cell) {
         result = await runTFAnomalyDetection(ds.data, config.featureCols, config.epochs, config.learningRate, config.anomalyThreshold, onProgress)
       }
       renderTFResult(outputEl, result, cell.id)
-      if (result.task === 'regression' || result.task === 'classification') {
-        renderTFInferenceSection(outputEl, result)
-      }
+      renderTFInferenceSection(outputEl, result)
     } catch (err) {
       showError(outputEl, err.message)
     } finally {
@@ -524,6 +523,7 @@ function renderTFResult(container, result, cellId) {
 // ── Inference section ────────────────────────────────────────────────────
 
 function renderTFInferenceSection(container, trainedResult) {
+  const task = trainedResult.task
   const section = document.createElement('div')
   section.className = 'ml-inference-section'
 
@@ -552,19 +552,27 @@ function renderTFInferenceSection(container, trainedResult) {
   mappingArea.className = 'ml-mapping-area'
   const colSelects = {}
 
+  // Determine which training columns need mapping
+  const trainCols = task === 'timeseries'
+    ? [trainedResult.col]
+    : (trainedResult.featureCols || [])
+
   function buildMapping() {
     mappingArea.innerHTML = ''
+    Object.keys(colSelects).forEach(k => delete colSelects[k])
     const ds = store.state.datasets[dsSelect.value]
     if (!ds) return
 
     const mappingLabel = document.createElement('div')
     mappingLabel.className = 'ml-mapping-label'
-    mappingLabel.textContent = '特徴量の列マッピング（学習時の列名 → 推論データの列名）'
+    mappingLabel.textContent = task === 'timeseries'
+      ? '時系列列のマッピング（学習時の列名 → 推論データの列名）'
+      : '特徴量の列マッピング（学習時の列名 → 推論データの列名）'
     mappingArea.appendChild(mappingLabel)
 
     const grid = document.createElement('div')
     grid.className = 'ml-mapping-grid'
-    trainedResult.featureCols.forEach(trainCol => {
+    trainCols.forEach(trainCol => {
       const row = document.createElement('div')
       row.className = 'ml-mapping-row'
       const fromLabel = document.createElement('span')
@@ -605,10 +613,11 @@ function renderTFInferenceSection(container, trainedResult) {
 
     const mapping = {}
     for (const [trainCol, sel] of Object.entries(colSelects)) {
-      if (!sel.value) return showError(resultArea, `特徴量 "${trainCol}" の列を選択してください`)
+      if (!sel.value) return showError(resultArea, `列 "${trainCol}" のマッピングを選択してください`)
       mapping[trainCol] = sel.value
     }
 
+    // Build remapped data (rename inference cols to training col names)
     const remapped = ds.data.map(r => {
       const row = { ...r }
       for (const [trainCol, inferCol] of Object.entries(mapping)) {
@@ -619,17 +628,35 @@ function renderTFInferenceSection(container, trainedResult) {
 
     let rows
     try {
-      if (trainedResult.task === 'regression') {
-        rows = predictTFRegression(trainedResult, remapped)
-      } else {
-        rows = predictTFClassification(trainedResult, remapped)
+      if (task === 'regression') {
+        const preds = predictTFRegression(trainedResult, remapped)
+        rows = preds.map((r, i) => {
+          const out = { ...ds.data[i] }
+          const key = Object.keys(r).find(k => k.startsWith('predicted_'))
+          if (key) out[key] = r[key]
+          return out
+        })
+      } else if (task === 'classification') {
+        const preds = predictTFClassification(trainedResult, remapped)
+        rows = preds.map((r, i) => {
+          const out = { ...ds.data[i] }
+          const key = Object.keys(r).find(k => k.startsWith('predicted_'))
+          if (key) out[key] = r[key]
+          return out
+        })
+      } else if (task === 'timeseries') {
+        rows = predictTFTimeSeries(trainedResult, remapped)
+      } else if (task === 'clustering') {
+        const preds = predictTFClustering(trainedResult, remapped)
+        rows = preds.map((r, i) => ({ ...ds.data[i], predicted_cluster: r.predicted_cluster }))
+      } else if (task === 'anomaly') {
+        const preds = predictTFAnomalyDetection(trainedResult, remapped)
+        rows = preds.map((r, i) => ({
+          ...ds.data[i],
+          recon_error: r.recon_error,
+          status: r.status,
+        }))
       }
-      rows = rows.map((r, i) => {
-        const out = { ...ds.data[i] }
-        const predKey = Object.keys(r).find(k => k.startsWith('predicted_'))
-        if (predKey) out[predKey] = r[predKey]
-        return out
-      })
     } catch (err) {
       return showError(resultArea, err.message)
     }

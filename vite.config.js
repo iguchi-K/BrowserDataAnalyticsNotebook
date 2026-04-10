@@ -9,4 +9,11 @@ export default defineConfig({
   server: {
     port: 3000,
   },
+  resolve: {
+    dedupe: [
+      '@codemirror/state',
+      '@codemirror/view',
+      '@codemirror/commands',
+    ],
+  },
 })

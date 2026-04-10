@@ -285,6 +285,11 @@ export async function runTFTimeSeries(data, col, forecastSteps, epochs, lr, wind
       ...forecast.map(f => ({ step: f.step, value: f.value })),
     ],
     col,
+    model,
+    normMin: min,
+    normMax: max,
+    windowSize,
+    forecastSteps,
     lossHistory,
   }
 }
@@ -438,6 +443,7 @@ export async function runTFClustering(data, featureCols, k, maxIter, onProgress)
     data,
     featureCols,
     normStats,
+    centroidArr,
     metrics: { inertia: Math.round(inertia * 1000) / 1000 },
   }
 }
@@ -505,6 +511,10 @@ export async function runTFAnomalyDetection(data, featureCols, epochs, lr, sigma
     },
     results,
     errorArr,
+    model,
+    normStats,
+    featureCols,
+    threshold,
     lossHistory,
   }
 }
@@ -530,6 +540,66 @@ export function predictTFRegression(trainedResult, data) {
     const { min, max } = normStats[targetCol]
     return { ...r, [outCol]: Math.round(denormalize(predNorm, min, max) * 100) / 100 }
   })
+}
+
+export function predictTFTimeSeries(trainedResult, data) {
+  const { model, col, normMin, normMax, windowSize, forecastSteps } = trainedResult
+  const series = data.map(r => Number(r[col])).filter(v => !isNaN(v))
+  if (series.length < windowSize) {
+    throw new Error(`データが少なすぎます。${windowSize}行以上必要です。`)
+  }
+  const normalized = series.map(v => normalize(v, normMin, normMax))
+  let lastWindow = normalized.slice(-windowSize)
+  const rawForecast = []
+  for (let i = 0; i < forecastSteps; i++) {
+    const inputTensor = tf.tensor3d([lastWindow.map(v => [v])])
+    const predNorm = model.predict(inputTensor).dataSync()[0]
+    inputTensor.dispose()
+    rawForecast.push(predNorm)
+    lastWindow = [...lastWindow.slice(1), predNorm]
+  }
+  return rawForecast.map((v, i) => ({
+    step: `+${i + 1}`,
+    value: Math.round(denormalize(v, normMin, normMax) * 100) / 100,
+  }))
+}
+
+export function predictTFClustering(trainedResult, data) {
+  const { normStats, featureCols, centroidArr } = trainedResult
+  return data.map(r => {
+    const point = featureCols.map(col => {
+      const s = normStats[col]
+      return s ? normalize(r[col] ?? 0, s.min, s.max) : 0
+    })
+    let best = 0, bestDist = Infinity
+    centroidArr.forEach((c, ci) => {
+      const d = point.reduce((sum, v, fi) => sum + (v - c[fi]) ** 2, 0)
+      if (d < bestDist) { bestDist = d; best = ci }
+    })
+    return { ...r, predicted_cluster: best }
+  })
+}
+
+export function predictTFAnomalyDetection(trainedResult, data) {
+  const { model, normStats, featureCols, threshold } = trainedResult
+  const xArr = data.map(r =>
+    featureCols.map(col => {
+      const s = normStats[col]
+      return s ? normalize(r[col] ?? 0, s.min, s.max) : 0
+    })
+  )
+  const xs = tf.tensor2d(xArr)
+  const reconstructed = model.predict(xs)
+  const errors = tf.mean(tf.square(xs.sub(reconstructed)), 1)
+  const errorArr = Array.from(errors.dataSync())
+  xs.dispose()
+  reconstructed.dispose()
+  errors.dispose()
+  return data.map((r, i) => ({
+    ...r,
+    recon_error: Math.round(errorArr[i] * 1e6) / 1e6,
+    status: errorArr[i] > threshold ? '異常' : '正常',
+  }))
 }
 
 export function predictTFClassification(trainedResult, data) {
