@@ -755,7 +755,17 @@ function downloadCSV(rows, filename) {
 }
 
 function showError(container, msg) {
-  container.innerHTML = `<div class="output-error"><span class="error-label">Error</span><pre>${msg}</pre></div>`
+  const wrapper = document.createElement('div')
+  wrapper.className = 'output-error'
+  const label = document.createElement('span')
+  label.className = 'error-label'
+  label.textContent = 'Error'
+  const pre = document.createElement('pre')
+  pre.textContent = msg
+  wrapper.appendChild(label)
+  wrapper.appendChild(pre)
+  container.innerHTML = ''
+  container.appendChild(wrapper)
 }
 
 function isNumericColumn(data, col) {
